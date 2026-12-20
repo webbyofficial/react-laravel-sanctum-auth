@@ -16,8 +16,10 @@ This package provides a set of React hooks and components for implementing authe
 To install the package, you can use npm or yarn:
 
 ```bash
-npm install @webbydevs/react-laravel-sanctum-auth
+npm install @webbydevs/react-laravel-sanctum-auth axios
 ```
+
+`react` (18 or 19) and `axios` (1.6.2 or newer) are peer dependencies, so the app's own copies are used.
 
 ## Usage
 
@@ -34,7 +36,7 @@ The component requires a `config` parameter which requires the following propert
 - csrfCookieUrl: The endpoint where the CSRF token cookie is set.
 
 ```jsx
-import { AuthProvider } from "react-laravel-sanctum-auth";
+import { AuthProvider } from "@webbydevs/react-laravel-sanctum-auth";
 
 const config = {
   baseUrl: "https://example.com/",
@@ -60,7 +62,7 @@ function App() {
 The useAuth hook allows you to access the authentication context anywhere in your application such as `user`, `setUser`, `csrfToken`, `setCsrfToken` and `config`.
 
 ```jsx
-import { useAuth } from "react-laravel-sanctum-auth";
+import { useAuth } from "@webbydevs/react-laravel-sanctum-auth";
 
 function MyComponent() {
   const { user } = useAuth();
@@ -100,7 +102,7 @@ The code above is a simple example for logging in and logging out of the applica
 These hooks provide functions for performing login, registration, and logout actions respectively.
 
 ```jsx
-import { useLogin } from "react-laravel-sanctum-auth";
+import { useLogin } from "@webbydevs/react-laravel-sanctum-auth";
 
 function LoginForm() {
   const { login } = useLogin();
@@ -128,8 +130,12 @@ This package also provides you with an Axios API client which will handle the au
 
 This hook returns an Axios Instance which you can use make your authenticated http requests.
 
+- The instance is created once per `AuthProvider` and keeps the same identity across renders, so it is safe in effect, memo and callback dependencies.
+- It sends cookies (`withCredentials`) and reads the `XSRF-TOKEN` cookie on every request into the `X-XSRF-TOKEN` header, so a rotated token is always current.
+- It sets no default `Content-Type`: Axios sends JSON for objects and `multipart/form-data` for `FormData`, so file uploads work with a plain `apiClient.post(url, formData)`.
+
 ```jsx
-import { useApiClient } from "react-laravel-sanctum-auth";
+import { useApiClient } from "@webbydevs/react-laravel-sanctum-auth";
 
 function MyComponent() {
   const apiClient = useApiClient();
@@ -146,6 +152,17 @@ function MyComponent() {
   return <div>{/* Your component UI */}</div>;
 }
 ```
+
+### Results and types
+
+`login`, `register` and `logout` resolve to `{ success: true }` or `{ success: false, error }`. Any 2xx response counts as success; `login` and `register` store the response body as the user. `logout` always clears the stored user, also when the request fails (for example with an expired token).
+
+The types are exported: `AuthUser`, `UserType`, `AuthContextType`, `AuthContextConfigType`, `AuthContextProps` and `AuthResult`. `createApiClient(baseUrl)` and `readXsrfCookie()` are exported for code outside React (a `keepalive` fetch on page hide, for example).
+
+### Upgrading from 1.0.x
+
+- Nothing to change for callers. `csrfToken` is still in the context, now read from the cookie instead of `localStorage`; the old `csrfToken` key is removed from `localStorage` on start.
+- Workarounds for the old client can go: keeping `useApiClient()` out of dependency arrays, forcing `postForm` for uploads, and `resolve.dedupe` for a second React copy.
 
 ## Summary
 

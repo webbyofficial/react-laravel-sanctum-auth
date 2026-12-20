@@ -1,6 +1,6 @@
 {
   "name": "@webbydevs/react-laravel-sanctum-auth",
-  "version": "1.0.31",
+  "version": "1.1.0",
   "description": "A React library for easy authentication for a Laravel backend using Sanctum.",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
@@ -21,18 +21,29 @@
     "@ladle/react": "^4.0.2",
     "@types/react": "^18.2.48",
     "@types/react-dom": "^18.2.18",
+    "axios": "^1.6.7",
+    "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "tsup": "^8.0.1",
     "typescript": "^5.3.3"
   },
-  "dependencies": {
-    "axios": "^1.6.7",
-    "react": "^18.2.0"
+  "peerDependencies": {
+    "axios": "^1.6.2",
+    "react": "^18.2.0 || ^19.0.0"
   },
   "files": [
     "dist"
   ],
   "main": "dist/index.mjs",
+  "module": "dist/index.mjs",
+  "types": "dist/index.d.mts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    }
+  },
+  "sideEffects": false,
   "keywords": [
     "react",
     "laravel",

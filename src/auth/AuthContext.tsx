@@ -1,64 +1,76 @@
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
-import { useFetchCsrfToken } from "./AuthAPI";
+import { createApiClient, fetchCsrfCookie, readXsrfCookie } from "./apiClient";
+import type { AuthContextProps, AuthContextType, UserType } from "../types/auth";
+
+const USER_KEY = "user";
+const LEGACY_CSRF_KEY = "csrfToken";
 
 const AuthContent = createContext<AuthContextType>({
   user: null,
-  setUser: (user: UserType | null) => {},
+  setUser: () => {},
   csrfToken: null,
-  setCsrfToken: (token: string) => {},
+  setCsrfToken: () => {},
   config: null,
+  apiClient: createApiClient(),
 });
 
+const readStoredUser = (): UserType | null => {
+  try {
+    const raw = localStorage.getItem(USER_KEY);
+    return raw ? (JSON.parse(raw) as UserType | null) : null;
+  } catch {
+    return null;
+  }
+};
+
+const storeUser = (value: UserType | null) => {
+  try {
+    if (value === null) localStorage.removeItem(USER_KEY);
+    else localStorage.setItem(USER_KEY, JSON.stringify(value));
+  } catch {
+    return;
+  }
+};
+
+const clearLegacyCsrf = () => {
+  try {
+    localStorage.removeItem(LEGACY_CSRF_KEY);
+  } catch {
+    return;
+  }
+};
+
 export function AuthProvider({ config, children }: AuthContextProps) {
-  const fetchCsrfToken = useFetchCsrfToken();
-  const [user, _setUser] = useState<UserType>(
-    (JSON.parse(localStorage.getItem("user") as string) as UserType) || null
-  );
-  const csrf = JSON.parse(
-    localStorage.getItem("csrfToken") as string
-  ) as string;
-  const [csrfToken, _setCsrfToken] = useState<string>(csrf);
+  const [user, setUserState] = useState<UserType | null>(readStoredUser);
+  const [csrfToken, setCsrfToken] = useState<string | null>(readXsrfCookie);
+  const apiClient = useMemo(() => createApiClient(config.baseUrl), [config.baseUrl]);
 
-  const setFunctionWithLocalStorage = (
-    setter: React.Dispatch<React.SetStateAction<any>>,
-    key: string,
-    value: any
-  ) => {
-    try {
-      localStorage.setItem(key, JSON.stringify(value));
-    } catch (error) {
-      localStorage.setItem(key, "");
-    }
-    setter(value);
-  };
-
-  const setUser = (value: UserType | null) => {
-    setFunctionWithLocalStorage(_setUser, "user", value);
-  };
-
-  const setCsrfToken = (value: string | null) => {
-    setFunctionWithLocalStorage(_setCsrfToken, "csrfToken", value);
-  };
-
-  useEffect(() => {
-    async function fetchCsrf() {
-      const xsrf_token = await fetchCsrfToken(
-        new URL(config.csrfCookieUrl, config.baseUrl).href
-      );
-      setCsrfToken(xsrf_token);
-    }
-    fetchCsrf();
-    // eslint-disable-next-line
+  const setUser = useCallback((value: UserType | null) => {
+    storeUser(value);
+    setUserState(value);
   }, []);
 
-  return (
-    <AuthContent.Provider
-      value={{ user, setUser, csrfToken, setCsrfToken, config }}
-    >
-      {children}
-    </AuthContent.Provider>
+  useEffect(() => {
+    let active = true;
+    clearLegacyCsrf();
+    fetchCsrfCookie(new URL(config.csrfCookieUrl, config.baseUrl).href)
+      .then((token) => {
+        if (active) setCsrfToken(token);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line
+  }, [config.baseUrl, config.csrfCookieUrl]);
+
+  const value = useMemo(
+    () => ({ user, setUser, csrfToken, setCsrfToken, config, apiClient }),
+    [user, setUser, csrfToken, config, apiClient]
   );
+
+  return <AuthContent.Provider value={value}>{children}</AuthContent.Provider>;
 }
 
 export function useAuth() {
